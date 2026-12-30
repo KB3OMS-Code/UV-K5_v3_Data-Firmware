@@ -13,7 +13,7 @@ Follow the **[installation guide](INSTALL.md)**. It uses the UV Studio web flash
 
 | File in [release](release/) | What it is | Status |
 |---|---|---|
-| `f4hwn.fusion.v8.0.0-DIG6.bin` | Current version | Built and checked on a PC, not yet confirmed on a radio |
+| `f4hwn.fusion.v8.0.0-DIG6.bin` | Current version | Flashed and working on a UV-K5 V3 |
 | `f4hwn.fusion.v8.0.0-DIG5.bin` | Previous version | Runs on a UV-K5 V3; remote reading and tuning confirmed |
 | `f4hwn.fusion.v8.0.0.bin` | Official F4HWN Fusion v8.0.0, unmodified | For going back |
 

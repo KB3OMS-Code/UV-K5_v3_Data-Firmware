@@ -12,7 +12,7 @@
 - A charged battery in the radio
 - [`f4hwn.fusion.v8.0.0-DIG6.bin`](release/f4hwn.fusion.v8.0.0-DIG6.bin): open the link and click the download button
 
-DIG6 has not been confirmed on a radio yet. For the version that has, use [`f4hwn.fusion.v8.0.0-DIG5.bin`](release/f4hwn.fusion.v8.0.0-DIG5.bin).
+DIG6 is flashed and working on a UV-K5 V3. The previous version, [`f4hwn.fusion.v8.0.0-DIG5.bin`](release/f4hwn.fusion.v8.0.0-DIG5.bin), is there if you need to go back.
 
 ## 1. Back up the calibration
 
