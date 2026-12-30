@@ -3,6 +3,8 @@
 [UV Studio](https://armel.github.io/uvstudio/) is made by Armel (F4HWN). It runs in the browser, with nothing to install.
 
 > [!WARNING]
+> **This is an experimental build. Use it at your own risk.** It comes with no warranty, and flashing it could leave your radio not working.
+>
 > Only for the UV-K5 V3 and UV-K1 (bootloader 7.x). Do not flash this to an older UV-K5.
 
 ## You need

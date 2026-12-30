@@ -5,7 +5,9 @@ F4HWN Fusion v8.0.0 for the Quansheng UV-K5 V3 and UV-K1, with an added **DIG** 
 **This is a modified version of the [F4HWN firmware by Armel (F4HWN) and muzkr](https://github.com/armel/uv-k1-k5v3-firmware-custom).** Almost all of the work here is theirs and that of the authors before them. It is not an official F4HWN release, so please report DIG problems here and not to them.
 
 > [!WARNING]
-> Only for radios with bootloader 7.x: the UV-K5 V3 and UV-K1. Do not flash it to an older UV-K5. Use it at your own risk.
+> **This is an experimental build. Use it at your own risk.** It comes with no warranty, and flashing it could leave your radio not working.
+>
+> Only for radios with bootloader 7.x: the UV-K5 V3 and UV-K1. Do not flash it to an older UV-K5.
 
 ## Install
 
