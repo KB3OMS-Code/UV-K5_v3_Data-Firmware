@@ -76,6 +76,8 @@ The image is written to `build/Fusion`.
 - [DualTachyon](https://github.com/DualTachyon/uv-k5-firmware): the first open-source UV-K5 firmware.
 - KB3OMS: the DIG mode and remote tuning.
 
+The DIG mode and remote tuning were written with help from AI (Claude) and tested on a real UV-K5 V3 by KB3OMS.
+
 The [original README](README-F4HWN.md#credits) has the full list. To support the firmware, see its author's [donation page](https://www.paypal.com/paypalme/F4HWN).
 
 ## License
