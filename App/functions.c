@@ -13,6 +13,7 @@
  *     See the License for the specific language governing permissions and
  *     limitations under the License.
  */
+/* Modified 2026 by KB3OMS: no signalling tones in DIG mode. */
 
 #include <string.h>
 
@@ -170,9 +171,10 @@ void FUNCTION_Transmit()
     // turn the RED LED on
     BK4819_ToggleGpioOut(BK4819_GPIO5_PIN1_RED, true);
 
-    DTMF_Reply();
+    if (gCurrentVfo->Modulation != MODULATION_DIG)
+        DTMF_Reply();
 
-    if (gCurrentVfo->DTMF_PTT_ID_TX_MODE == PTT_ID_APOLLO)
+    if (gCurrentVfo->Modulation != MODULATION_DIG && gCurrentVfo->DTMF_PTT_ID_TX_MODE == PTT_ID_APOLLO)
         BK4819_PlaySingleTone(2525, 250, 0, gEeprom.DTMF_SIDE_TONE);
 
 #ifdef ENABLE_TX1750
@@ -188,7 +190,8 @@ void FUNCTION_Transmit()
 #endif
 
 #ifdef ENABLE_FEAT_F4HWN
-    BK4819_DisableScramble();
+    if (gCurrentVfo->Modulation != MODULATION_DIG)   // it also turns the TX audio filters back on (REG_2B)
+        BK4819_DisableScramble();
 #else
     if (gCurrentVfo->SCRAMBLING_TYPE > 0 && gSetting_ScrambleEnable)
         BK4819_EnableScramble(gCurrentVfo->SCRAMBLING_TYPE - 1);

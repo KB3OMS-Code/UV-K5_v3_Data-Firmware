@@ -13,6 +13,7 @@
  *     See the License for the specific language governing permissions and
  *     limitations under the License.
  */
+/* Modified 2026 by KB3OMS: no alert or 1750 Hz tones in DIG mode. */
 
 #include <assert.h>
 #include <stdint.h>
@@ -1452,7 +1453,7 @@ void APP_Update(void)
         {
             gBlinkCounter = 0;
 
-            if(gSetting_set_tot == 1 || gSetting_set_tot == 3)
+            if((gSetting_set_tot == 1 || gSetting_set_tot == 3) && gCurrentVfo->Modulation != MODULATION_DIG)
             {
                 BK4819_DisableScramble();
                 BK4819_PlaySingleTone(gTxTimeoutToneAlert, 30, 1, true);
@@ -2675,6 +2676,9 @@ static void ProcessKey(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
                 GENERIC_Key_PTT(bKeyPressed);
                 goto Skip;
             }
+
+            if (gCurrentVfo->Modulation == MODULATION_DIG)
+                goto Skip;  // no tones over the data
 
             if (Key == KEY_SIDE2) { // transmit 1750Hz tone
                 Code = 0xFE;

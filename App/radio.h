@@ -13,6 +13,7 @@
  *     See the License for the specific language governing permissions and
  *     limitations under the License.
  */
+/* Modified 2026 by KB3OMS: DIG modulation. */
 
 #ifndef RADIO_H
 #define RADIO_H
@@ -64,6 +65,8 @@ typedef enum {
     MODULATION_BYP,
     MODULATION_RAW,
 #endif
+
+    MODULATION_DIG,     // FM with a flat audio path both ways, for VARA FM and other data modems
 
     MODULATION_UKNOWN
 } ModulationMode_t;

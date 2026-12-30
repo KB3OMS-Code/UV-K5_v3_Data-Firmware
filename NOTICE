@@ -83,3 +83,13 @@ and attribution notices, and NOTICE files.
 Attribution in this file does not imply endorsement by Dual Tachyon,
 OneOfEleven, fagci, Egzumer, muzkr, Armel / F4HWN or any other
 contributor.
+
+Modifications in this version
+-----------------------------
+
+This is a modified version of F4HWN Edition Fusion v8.0.0. KB3OMS added
+the DIG data mode and the serial remote tuning commands in 2026:
+
+  https://github.com/KB3OMS-Code/UV-K5_v3_Data-Firmware
+
+It is not an official F4HWN release.

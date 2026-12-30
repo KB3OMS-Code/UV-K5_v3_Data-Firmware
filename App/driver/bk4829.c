@@ -14,6 +14,7 @@
  *     See the License for the specific language governing permissions and
  *     limitations under the License.
  */
+/* Modified 2026 by KB3OMS: DIG mode audio path. */
 
 #include <stdint.h>
 #include <stdio.h>
@@ -1188,6 +1189,82 @@ void BK4819_ExitBypass(void)
     // Keep existing REG_7E logic from your current implementation.
     uint16_t regVal = BK4819_ReadRegister(BK4819_REG_7E);
     BK4819_WriteRegister(BK4819_REG_7E, (regVal & ~(0b111 << 3)) | (5u << 3));
+}
+
+// ---- DIG mode: a flat FM audio path for VARA FM and other data modems ----
+//
+// VARA FM Wide has carriers from 281 Hz to 5.67 kHz, so nothing may filter,
+// emphasise or level the audio.
+
+// REG_43: RF filter 5.5 kHz at any signal strength (doubled to 11 kHz on wide
+// channels by the 25k mode), AF TX LPF2 5.5 kHz. The wide receive part is the
+// setting of the radiosonde apps, without their 6 dB of extra gain.
+#define DIG_REG_43_WIDE     0x7F28
+#define DIG_REG_43_NARROW   0x7F08
+
+// REG_40<11:0>, TX deviation, for the Mic menu levels 0 to 8. It is
+// logarithmic: +0x100 doubles the deviation, so 0x80 a step is about 3 dB.
+// Measured on IQ recordings with the 12 dB mic gain below: the audio clips at
+// +/-3.1 kHz with 0x3E2 and +/-4.4 kHz with 0x462. VARA FM data from an AIOC
+// peaked at about 700 Hz with 0x3E2, which is thought to be at -6 dB drive.
+// So about 3 kHz peaks at 0 dB drive should need 0x4E2, level 6 (+24).
+#define DIG_DEVIATION_MIN   0x01E2
+#define DIG_DEVIATION_STEP  0x0080
+#define DIG_REG_7D          0xE958      // mic gain 12 dB, 0.5 dB a step
+
+static bool     gDigTxActive;
+static uint16_t gDigSaved[3];
+static const uint8_t gDigSavedReg[3] = { 0x40, 0x19, 0x4B };
+
+// After the normal FM receive set-up. The discriminator output, as the
+// radiosonde and AIS apps use it.
+void BK4819_EnterDigitalRx(bool narrow)
+{
+    // AF RX HPF300, LPF3K and de-emphasis off
+    BK4819_WriteRegister(BK4819_REG_2B, 0x0700);
+    // RX AF noise gate off
+    BK4819_WriteRegister(BK4819_REG_28, BK4819_ReadRegister(BK4819_REG_28) & ~(1u << 8));
+    BK4819_SetRegValue(afcDisableRegSpec, 1);
+    BK4819_WriteRegister(BK4819_REG_43, narrow ? DIG_REG_43_NARROW : DIG_REG_43_WIDE);
+    BK4819_SetAF(BK4819_AF_UNKNOWN3);
+}
+
+void BK4819_PrepareDigitalTransmit(bool narrow, uint8_t level)
+{
+    if (!gDigTxActive) {
+        for (unsigned int i = 0; i < ARRAY_SIZE(gDigSaved); i++)
+            gDigSaved[i] = BK4819_ReadRegister(gDigSavedReg[i]);
+        gDigTxActive = true;
+    }
+
+    BK4819_ExitBypass();                                    // AF output muted
+    BK4819_DisableDTMF();
+    BK4819_WriteRegister(BK4819_REG_43, narrow ? DIG_REG_43_NARROW : DIG_REG_43_WIDE);
+    BK4819_WriteRegister(BK4819_REG_2B, 0x0707);            // no RX or TX filters, no emphasis
+    BK4819_WriteRegister(BK4819_REG_47, 0x6042 | 1u);       // <0> bypass all AF TX filters
+    BK4819_WriteRegister(0x19, gDigSaved[1] | (1u << 15));  // mic AGC off
+    BK4819_WriteRegister(0x4B, gDigSaved[2] | (1u << 5));   // ALC off
+    BK4819_WriteRegister(BK4819_REG_7D, DIG_REG_7D);        // mic gain fixed, the level is the deviation
+
+    if (level > 8)
+        level = 8;
+    uint16_t deviation = DIG_DEVIATION_MIN + level * DIG_DEVIATION_STEP;
+    if (narrow)                                             // half, and never below 0
+        deviation = (deviation > 0x100) ? deviation - 0x100 : 0;
+    BK4819_WriteRegister(0x40, (gDigSaved[0] & 0xF000) | deviation);
+
+    BK4819_ExitTxMute();
+    BK4819_TxOn_Beep();
+}
+
+// Put back what PrepareDigitalTransmit changed and the receive set-up does not
+void BK4819_EndDigitalTransmit(void)
+{
+    if (!gDigTxActive)
+        return;
+    gDigTxActive = false;
+    for (unsigned int i = 0; i < ARRAY_SIZE(gDigSaved); i++)
+        BK4819_WriteRegister(gDigSavedReg[i], gDigSaved[i]);
 }
 
 void BK4819_PrepareTransmit(void)

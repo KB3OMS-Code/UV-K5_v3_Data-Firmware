@@ -13,6 +13,7 @@
  *     See the License for the specific language governing permissions and
  *     limitations under the License.
  */
+/* Modified 2026 by KB3OMS: DIG mode audio path. */
 
 #ifndef DRIVER_BK4819_h
 #define DRIVER_BK4819_h
@@ -124,6 +125,9 @@ void     BK4819_EnterBypass(void);
 void     BK4819_EnterRaw(void);
 #endif
 void     BK4819_ExitBypass(void);
+void     BK4819_EnterDigitalRx(bool narrow);
+void     BK4819_PrepareDigitalTransmit(bool narrow, uint8_t level);
+void     BK4819_EndDigitalTransmit(void);
 void     BK4819_PrepareTransmit(void);
 void     BK4819_TxOn_Beep(void);
 void     BK4819_ExitSubAu(void);

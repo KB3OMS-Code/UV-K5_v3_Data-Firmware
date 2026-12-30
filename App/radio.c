@@ -13,6 +13,7 @@
  *     See the License for the specific language governing permissions and
  *     limitations under the License.
  */
+/* Modified 2026 by KB3OMS: DIG modulation. */
 
 #include "driver/bk4819-regs.h"
 #include <string.h>
@@ -54,8 +55,9 @@ const char gModulationStr[MODULATION_UKNOWN][4] = {
 
 #ifdef ENABLE_BYP_RAW_DEMODULATORS
     [MODULATION_BYP]="BYP",
-    [MODULATION_RAW]="RAW"
+    [MODULATION_RAW]="RAW",
 #endif
+    [MODULATION_DIG]="DIG"
 };
 
 #ifdef ENABLE_FEAT_F4HWN_AUDIO
@@ -840,6 +842,8 @@ void RADIO_SetupRegisters(bool switchToForeground)
     }
     BK4819_WriteRegister(BK4819_REG_3F, 0);
 
+    BK4819_EndDigitalTransmit();
+
     // mic gain 0.5dB/step 0 to 63
     BK4819_WriteRegister(BK4819_REG_7D, 0xE940 | (gEeprom.MIC_SENSITIVITY_TUNING & 0x3f));
 
@@ -1051,7 +1055,10 @@ static void RADIO_SetTxParametersEx(bool fm)
     // TX compressor
     BK4819_SetCompander((gRxVfo->Modulation == MODULATION_FM && (gRxVfo->Compander == 1 || gRxVfo->Compander >= 3)) ? gRxVfo->Compander : 0);
 
-    BK4819_PrepareTransmit();
+    if (gCurrentVfo->Modulation == MODULATION_DIG)
+        BK4819_PrepareDigitalTransmit(Bandwidth != BK4819_FILTER_BW_WIDE, gEeprom.MIC_SENSITIVITY);
+    else
+        BK4819_PrepareTransmit();
 
     SYSTEM_DelayMs(fm * 10);
 
@@ -1065,7 +1072,7 @@ static void RADIO_SetTxParametersEx(bool fm)
 
     SYSTEM_DelayMs(fm * 10);
 
-    switch (gCurrentVfo->pTX->CodeType)
+    switch (gCurrentVfo->Modulation == MODULATION_DIG ? CODE_TYPE_OFF : gCurrentVfo->pTX->CodeType)
     {
         default:
         case CODE_TYPE_OFF:
@@ -1207,6 +1214,9 @@ void RADIO_SetModulation(ModulationMode_t modulation)
     BK4819_WriteRegister(BK4819_REG_3D, modulation == MODULATION_USB ? 0 : 0x2AAB);
     BK4819_SetRegValue(afcDisableRegSpec, modulation != MODULATION_FM);
 
+    if (modulation == MODULATION_DIG)
+        BK4819_EnterDigitalRx(gRxVfo->CHANNEL_BANDWIDTH != BK4819_FILTER_BW_WIDE);
+
     RADIO_SetupAGC(modulation == MODULATION_AM, false);
 }
 
@@ -1297,7 +1307,7 @@ void RADIO_PrepareTX(void)
         State = VFO_STATE_TX_DISABLE;
     }
 #endif
-    else if (gCurrentVfo->Modulation != MODULATION_FM) {
+    else if (gCurrentVfo->Modulation != MODULATION_FM && gCurrentVfo->Modulation != MODULATION_DIG) {
         // AM and other non-FM modes are receive-only.
         State = VFO_STATE_TX_DISABLE;
     }
@@ -1395,6 +1405,12 @@ void RADIO_SendCssTail(void)
 
 void RADIO_SendEndOfTransmission(void)
 {
+    if (gCurrentVfo->Modulation == MODULATION_DIG) {
+        // no roger beep, DTMF or tail tone: straight back to receive
+        RADIO_SetupRegisters(false);
+        return;
+    }
+
     BK4819_FilterBandwidth_t Bandwidth = gCurrentVfo->CHANNEL_BANDWIDTH;
 
     #ifdef ENABLE_FEAT_F4HWN_NARROWER

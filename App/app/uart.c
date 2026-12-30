@@ -14,6 +14,7 @@
  *     See the License for the specific language governing permissions and
  *     limitations under the License.
  */
+/* Modified 2026 by KB3OMS: remote tuning commands 0x07A0 and 0x07A2. */
 
 #include <string.h>
 
@@ -47,6 +48,17 @@
 #include "misc.h"
 #include "settings.h"
 #include "version.h"
+
+// remote tuning (0x07A0, 0x07A2)
+#include "app/app.h"
+#include "app/chFrScanner.h"
+#include "app/scanner.h"
+#include "dcs.h"
+#include "frequencies.h"
+#include "helper/battery.h"
+#include "radio.h"
+#include "ui/inputbox.h"
+#include "ui/ui.h"
 
 #ifdef ENABLE_FEAT_F4HWN_MULTIBOOT
     #include "driver/mb_flash.h"
@@ -910,6 +922,234 @@ static uint32_t mb_port_timestamp(uint32_t Port)
 }
 #endif
 
+// ---- Remote tuning, for Droidlink and other data programs -----------------
+//
+// 0x07A0 reads the settings that matter for data, 0x07A2 tunes the main VFO.
+// Both answer with REPLY_07A1_t (ID + 1), so a tune is confirmed by what the
+// radio is really set to. Unlike the memory commands they do not start the
+// serial session that blocks transmitting for 6 s. Nothing is saved: the VFO
+// stored in flash comes back at power-on or when the user retunes.
+// Frequencies are in units of 10 Hz. Tone types are those of dcs.h.
+
+#define REMOTE_VERSION 1u
+
+enum {
+    REMOTE_OK = 0,
+    REMOTE_ERR_SIZE,        // command too short
+    REMOTE_ERR_VALUE,       // mode, bandwidth, power or tone out of range
+    REMOTE_ERR_FREQUENCY,   // the radio cannot tune there
+    REMOTE_ERR_TRANSMIT,    // transmitting
+    REMOTE_ERR_BUSY,        // scanning, or not on the main screen
+};
+
+// Mode numbers on the wire do not depend on the build options
+enum {
+    REMOTE_MODE_FM = 0,
+    REMOTE_MODE_DIG,
+    REMOTE_MODE_OTHER,      // only in replies
+};
+
+enum {
+    REMOTE_FLAG_TX_ALLOWED  = 1u << 0,  // the frequency lock lets it transmit here
+    REMOTE_FLAG_MEMORY      = 1u << 1,  // on a memory channel, not a VFO
+    REMOTE_FLAG_BUSY_LOCK   = 1u << 2,
+    REMOTE_FLAG_REVERSE     = 1u << 3,
+    REMOTE_FLAG_SCANNING    = 1u << 4,
+    REMOTE_FLAG_SERIAL_LOCK = 1u << 5,  // memory commands are blocking transmit
+    REMOTE_FLAG_VOX         = 1u << 6,
+    REMOTE_FLAG_KEY_LOCK    = 1u << 7,
+};
+
+typedef struct {
+    Header_t Header;
+    uint32_t RxFrequency;
+    uint32_t TxFrequency;
+    uint8_t  RxCodeType;
+    uint8_t  RxCode;
+    uint8_t  TxCodeType;
+    uint8_t  TxCode;
+    uint8_t  Mode;
+    uint8_t  Bandwidth;         // 0 wide, 1 narrow
+    uint8_t  Power;             // OUTPUT_POWER_*, 0xFF keeps the current one
+    uint8_t  Reserved;
+} CMD_07A2_t;
+
+typedef struct {
+    Header_t Header;
+    struct {
+        uint8_t  Result;
+        uint8_t  Version;
+        uint8_t  Flags;
+        uint8_t  Function;      // FUNCTION_*
+        uint32_t RxFrequency;
+        uint32_t TxFrequency;
+        uint8_t  RxCodeType;
+        uint8_t  RxCode;
+        uint8_t  TxCodeType;
+        uint8_t  TxCode;
+        uint8_t  Mode;
+        uint8_t  Bandwidth;
+        uint8_t  Power;
+        uint8_t  Squelch;
+        uint8_t  DualWatch;
+        uint8_t  CrossBand;
+        uint8_t  BatterySave;
+        uint8_t  MicLevel;      // Mic menu, 0 to 8
+        uint8_t  TxTimeout;     // (value + 1) * 5 seconds
+        uint8_t  Compander;
+        uint8_t  Battery;       // display level, 0 is too low to transmit
+        uint8_t  Vfo;           // 0 upper, 1 lower
+        uint16_t Rssi;
+        uint16_t Channel;
+    } Data;
+} REPLY_07A1_t;
+
+_Static_assert(sizeof(CMD_07A2_t) == 20, "0x07A2 layout");
+_Static_assert(sizeof(REPLY_07A1_t) == 36, "0x07A1 layout");
+
+static bool REMOTE_CodeValid(uint8_t Type, uint8_t Code)
+{
+    if (Type == CODE_TYPE_OFF)
+        return true;
+    if (Type == CODE_TYPE_CONTINUOUS_TONE)
+        return Code < ARRAY_SIZE(CTCSS_Options);
+    return (Type == CODE_TYPE_DIGITAL || Type == CODE_TYPE_REVERSE_DIGITAL) && Code < DCS_OPTION_COUNT;
+}
+
+static bool REMOTE_FrequencyValid(uint32_t Frequency)
+{
+    // the VFO moves away from 350 to 400 MHz when that band is off
+    return RX_freq_check(Frequency) == 0 &&
+           (gSetting_350EN || Frequency < 35000000 || Frequency >= 40000000);
+}
+
+static uint8_t REMOTE_Tune(const CMD_07A2_t *pCmd)
+{
+    if (pCmd->Header.Size < sizeof(*pCmd) - sizeof(Header_t))
+        return REMOTE_ERR_SIZE;
+
+    if (pCmd->Mode > REMOTE_MODE_DIG || pCmd->Bandwidth > 1u ||
+        (pCmd->Power > OUTPUT_POWER_HIGH && pCmd->Power != 0xFFu) ||
+        !REMOTE_CodeValid(pCmd->RxCodeType, pCmd->RxCode) ||
+        !REMOTE_CodeValid(pCmd->TxCodeType, pCmd->TxCode))
+        return REMOTE_ERR_VALUE;
+
+    if (!REMOTE_FrequencyValid(pCmd->RxFrequency) || !REMOTE_FrequencyValid(pCmd->TxFrequency))
+        return REMOTE_ERR_FREQUENCY;
+
+    if (gCurrentFunction == FUNCTION_TRANSMIT)
+        return REMOTE_ERR_TRANSMIT;
+
+    if (gScanStateDir != SCAN_OFF || SCANNER_IsScanning() || gScreenToDisplay != DISPLAY_MAIN)
+        return REMOTE_ERR_BUSY;
+
+    if (gCurrentFunction == FUNCTION_POWER_SAVE)
+        FUNCTION_Select(FUNCTION_FOREGROUND);
+
+    const uint8_t  Vfo     = gEeprom.TX_VFO;
+    VFO_Info_t    *pVfo    = &gEeprom.VfoInfo[Vfo];
+    const uint8_t  Power   = (pCmd->Power == 0xFFu) ? pVfo->OUTPUT_POWER : pCmd->Power;
+    const uint16_t Channel = FREQ_CHANNEL_FIRST + FREQUENCY_GetBand(pCmd->RxFrequency);
+
+    // Leave a memory channel for the VFO, in RAM only. RADIO_InitInfo clears
+    // the rest: busy lock, reverse, compander, PTT ID and the TX unlock.
+    gEeprom.ScreenChannel[Vfo] = Channel;
+    gEeprom.FreqChannel[Vfo]   = Channel;
+    RADIO_InitInfo(pVfo, Channel, pCmd->RxFrequency);
+
+    // InitInfo sets a 12.5 kHz step, too coarse for the 2 m packet channels.
+    pVfo->STEP_SETTING  = STEP_5kHz;
+    pVfo->StepFrequency = gStepFrequencyTable[STEP_5kHz];
+
+    pVfo->freq_config_TX.Frequency = pCmd->TxFrequency;
+    if (pCmd->TxFrequency > pCmd->RxFrequency) {
+        pVfo->TX_OFFSET_FREQUENCY_DIRECTION = TX_OFFSET_FREQUENCY_DIRECTION_ADD;
+        pVfo->TX_OFFSET_FREQUENCY           = pCmd->TxFrequency - pCmd->RxFrequency;
+    }
+    else if (pCmd->TxFrequency < pCmd->RxFrequency) {
+        pVfo->TX_OFFSET_FREQUENCY_DIRECTION = TX_OFFSET_FREQUENCY_DIRECTION_SUB;
+        pVfo->TX_OFFSET_FREQUENCY           = pCmd->RxFrequency - pCmd->TxFrequency;
+    }
+
+    pVfo->freq_config_RX.CodeType = pCmd->RxCodeType;
+    pVfo->freq_config_TX.CodeType = pCmd->TxCodeType;
+    RADIO_ValidateAndSetCode(&pVfo->freq_config_RX, pCmd->RxCode);
+    RADIO_ValidateAndSetCode(&pVfo->freq_config_TX, pCmd->TxCode);
+
+    pVfo->Modulation        = (pCmd->Mode == REMOTE_MODE_DIG) ? MODULATION_DIG : MODULATION_FM;
+    pVfo->CHANNEL_BANDWIDTH = pCmd->Bandwidth;
+    pVfo->OUTPUT_POWER      = Power;
+    RADIO_ConfigureSquelchAndOutputPower(pVfo);
+
+    // drop a half-typed frequency, it would replace this one
+    gInputBoxIndex = 0;
+
+#ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
+    APP_FullWatchReset();
+#endif
+    RADIO_SelectVfos();
+    RADIO_SetupRegisters(true);
+
+    gUpdateStatus  = true;
+    gUpdateDisplay = true;
+    return REMOTE_OK;
+}
+
+static void REMOTE_Reply(uint32_t Port, uint16_t ID, uint8_t Result)
+{
+    const VFO_Info_t *pVfo = &gEeprom.VfoInfo[gEeprom.TX_VFO];
+    REPLY_07A1_t      Reply;
+    uint8_t           Flags = 0;
+
+    if (TX_freq_check(pVfo->pTX->Frequency) == 0 || !pVfo->TX_LOCK)
+        Flags |= REMOTE_FLAG_TX_ALLOWED;
+    if (IS_MR_CHANNEL(pVfo->CHANNEL_SAVE))
+        Flags |= REMOTE_FLAG_MEMORY;
+    if (pVfo->BUSY_CHANNEL_LOCK)
+        Flags |= REMOTE_FLAG_BUSY_LOCK;
+    if (pVfo->FrequencyReverse)
+        Flags |= REMOTE_FLAG_REVERSE;
+    if (gScanStateDir != SCAN_OFF || SCANNER_IsScanning())
+        Flags |= REMOTE_FLAG_SCANNING;
+    if (SerialConfigInProgress())
+        Flags |= REMOTE_FLAG_SERIAL_LOCK;
+    if (gEeprom.VOX_SWITCH)
+        Flags |= REMOTE_FLAG_VOX;
+    if (gEeprom.KEY_LOCK)
+        Flags |= REMOTE_FLAG_KEY_LOCK;
+
+    Reply.Header.ID        = ID;
+    Reply.Header.Size      = sizeof(Reply.Data);
+    Reply.Data.Result      = Result;
+    Reply.Data.Version     = REMOTE_VERSION;
+    Reply.Data.Flags       = Flags;
+    Reply.Data.Function    = gCurrentFunction;
+    Reply.Data.RxFrequency = pVfo->pRX->Frequency;
+    Reply.Data.TxFrequency = pVfo->pTX->Frequency;
+    Reply.Data.RxCodeType  = pVfo->pRX->CodeType;
+    Reply.Data.RxCode      = pVfo->pRX->Code;
+    Reply.Data.TxCodeType  = pVfo->pTX->CodeType;
+    Reply.Data.TxCode      = pVfo->pTX->Code;
+    Reply.Data.Mode        = (pVfo->Modulation == MODULATION_FM)  ? REMOTE_MODE_FM
+                           : (pVfo->Modulation == MODULATION_DIG) ? REMOTE_MODE_DIG
+                                                                  : REMOTE_MODE_OTHER;
+    Reply.Data.Bandwidth   = pVfo->CHANNEL_BANDWIDTH;
+    Reply.Data.Power       = pVfo->OUTPUT_POWER;
+    Reply.Data.Squelch     = gEeprom.SQUELCH_LEVEL;
+    Reply.Data.DualWatch   = gEeprom.DUAL_WATCH;
+    Reply.Data.CrossBand   = gEeprom.CROSS_BAND_RX_TX;
+    Reply.Data.BatterySave = gEeprom.BATTERY_SAVE;
+    Reply.Data.MicLevel    = gEeprom.MIC_SENSITIVITY;
+    Reply.Data.TxTimeout   = gEeprom.TX_TIMEOUT_TIMER;
+    Reply.Data.Compander   = pVfo->Compander;
+    Reply.Data.Battery     = gBatteryDisplayLevel;
+    Reply.Data.Vfo         = gEeprom.TX_VFO;
+    Reply.Data.Rssi        = BK4819_GetRSSI();
+    Reply.Data.Channel     = pVfo->CHANNEL_SAVE;
+
+    SendReply(Port, &Reply, sizeof(Reply));
+}
+
 void UART_HandleCommand(uint32_t Port)
 {
     UART_Command_t *pUART_Command;
@@ -987,6 +1227,14 @@ void UART_HandleCommand(uint32_t Port)
             CMD_052F(Port, pUART_Command->Buffer);
             break;
 #endif
+
+        case 0x07A0: // remote tuning: read the settings
+            REMOTE_Reply(Port, 0x07A1, REMOTE_OK);
+            break;
+
+        case 0x07A2: // remote tuning: tune the main VFO
+            REMOTE_Reply(Port, 0x07A3, REMOTE_Tune((const CMD_07A2_t *)pUART_Command->Buffer));
+            break;
 
         case 0x05DD: // reset
             #if defined(ENABLE_OVERLAY)
