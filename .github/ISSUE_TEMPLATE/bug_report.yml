@@ -1,0 +1,74 @@
+name: Bug report
+description: Report a problem with DIG mode, remote tuning or installing
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is an experimental build. If the problem also happens with the official F4HWN v8.0.0, please report it to that project instead.
+
+        Reports are public, so leave out personal details. Do not attach your calibration file.
+  - type: dropdown
+    id: radio
+    attributes:
+      label: Radio
+      options:
+        - UV-K5 V3
+        - UV-K1
+        - Other or not sure
+    validations:
+      required: true
+  - type: input
+    id: bootloader
+    attributes:
+      label: Bootloader version
+      description: If you know it
+      placeholder: "7.00.07"
+  - type: dropdown
+    id: firmware
+    attributes:
+      label: Firmware version
+      options:
+        - DIG6
+        - DIG5
+        - Built from source
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: official
+    attributes:
+      label: Does it also happen with the official F4HWN v8.0.0?
+      options:
+        - "No"
+        - "Yes"
+        - Not tested
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include what you expected and the steps to make it happen again.
+    validations:
+      required: true
+  - type: input
+    id: cable
+    attributes:
+      label: Cable or audio interface
+      placeholder: AIOC, USB-C, two-pin programming cable
+  - type: input
+    id: software
+    attributes:
+      label: Data program and version
+      placeholder: VARA FM 4.4.3, Wide
+  - type: textarea
+    id: settings
+    attributes:
+      label: Radio settings
+      description: The output of "python tools/radio_remote.py status" works well here. You can remove the frequency.
+      placeholder: Mic +24, wide, squelch 0, high power
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Signal reports, recordings or screenshots
