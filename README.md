@@ -9,6 +9,14 @@ F4HWN Fusion v8.0.0 for the Quansheng UV-K5 V3 and UV-K1, with an added **DIG** 
 >
 > Only for radios with bootloader 7.x: the UV-K5 V3 and UV-K1. Do not flash it to an older UV-K5.
 
+## Amateur radio use
+
+DIG mode is for licensed amateur radio operators. You are responsible for what you transmit:
+
+- Follow your local rules on frequencies, bandwidth and digital modes.
+- Check your deviation before regular use. It was measured on only one radio, and too much Mic gain makes the signal too wide.
+- Test at low power or into a dummy load first.
+
 ## Install
 
 Follow the **[installation guide](INSTALL.md)**. It uses the UV Studio web flasher, so there is nothing to install.
@@ -28,7 +36,7 @@ DIG6 differs from DIG5 in one way: remote tuning sets a 5 kHz frequency step ins
 - **Mic menu sets the deviation** in DIG mode, about 3 dB per step.
 - **Remote tuning over serial.** Command `0x07A0` reads the settings and `0x07A2` tunes the main VFO. Tuning is not saved: the old channel returns at power-on.
 
-Everything else is F4HWN Fusion. See the [original README](README-F4HWN.md) for its features.
+Everything else is F4HWN Fusion. See the [original README](README-F4HWN.md) for its features. Older firmware versions and the add-on apps are in the [original repository](https://github.com/armel/uv-k1-k5v3-firmware-custom/tree/v8.0.0/archive).
 
 ## Set up for VARA FM Wide
 
@@ -78,4 +86,3 @@ Some parts have their own terms:
 
 - `tools/m5stack/` is GPL version 3 or later.
 - Third-party libraries keep their own licenses, listed in [NOTICE](NOTICE).
-- `archive/` comes from the original repository and includes Quansheng's stock firmware, which is Quansheng's own.
