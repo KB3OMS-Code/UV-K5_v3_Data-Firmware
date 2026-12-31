@@ -1250,7 +1250,7 @@ static void CheckRadioInterrupts(void)
             #endif
         }
 
-        if (interrupts.sqlFound) {
+        if (interrupts.sqlFound && !RADIO_IsAlwaysReceiving()) {
             g_SquelchLost = false;
             BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, false);
         }

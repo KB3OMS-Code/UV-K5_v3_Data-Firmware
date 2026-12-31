@@ -23,11 +23,15 @@ Follow the **[installation guide](INSTALL.md)**. It uses the UV Studio web flash
 
 | File in [release](release/) | What it is | Status |
 |---|---|---|
-| `f4hwn.fusion.v8.0.0-DIG6.bin` | Current version | Flashed and working on a UV-K5 V3 |
-| `f4hwn.fusion.v8.0.0-DIG5.bin` | Previous version | Runs on a UV-K5 V3; remote reading and tuning confirmed |
+| `f4hwn.fusion.v8.0.0-DIG7.bin` | Current version | Flashed and working on a UV-K5 V3 |
+| `f4hwn.fusion.v8.0.0-DIG6.bin` | Previous version | Flashed and working on a UV-K5 V3 |
+| `f4hwn.fusion.v8.0.0-DIG5.bin` | Older version | Runs on a UV-K5 V3; remote reading and tuning confirmed |
 | `f4hwn.fusion.v8.0.0.bin` | Official F4HWN Fusion v8.0.0, unmodified | For going back |
 
-DIG6 differs from DIG5 in one way: remote tuning sets a 5 kHz frequency step instead of 12.5 kHz.
+Changes:
+
+- **DIG7:** in DIG mode with squelch 0, the radio starts receiving right away after a frequency change or a transmission. Before, it could sometimes stay silent after tuning with the up and down keys.
+- **DIG6:** remote tuning sets a 5 kHz frequency step instead of 12.5 kHz.
 
 ## What is added
 

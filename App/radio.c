@@ -21,6 +21,7 @@
 #ifdef ENABLE_FEAT_F4HWN_FULL_WATCH
     #include "app/app.h"
 #endif
+#include "app/chFrScanner.h"
 #include "app/dtmf.h"
 #ifdef ENABLE_FEAT_F4HWN_RXTX_LOG
     #include "app/rxtx_log.h"
@@ -791,6 +792,16 @@ BK4819_FilterBandwidth_t RADIO_GetAMFilterBandwidth(const VFO_Info_t *pVfo)
     return (pVfo->CHANNEL_BANDWIDTH == BANDWIDTH_WIDE) ? BK4819_FILTER_BW_WIDE : BK4819_FILTER_BW_AM;
 }
 
+// DIG mode with squelch 0 always receives. The chip reports a squelch change
+// only once, and with squelch 0 it never closes again: if that one report is
+// lost while the receiver is being set up, the radio would stay silent.
+bool RADIO_IsAlwaysReceiving(void)
+{
+    return gRxVfo->Modulation == MODULATION_DIG &&
+           gEeprom.SQUELCH_LEVEL == 0 &&
+           gScanStateDir == SCAN_OFF;
+}
+
 void RADIO_SetupRegisters(bool switchToForeground)
 {
     BK4819_FilterBandwidth_t Bandwidth = gRxVfo->CHANNEL_BANDWIDTH;
@@ -969,6 +980,11 @@ void RADIO_SetupRegisters(bool switchToForeground)
     BK4819_WriteRegister(BK4819_REG_3F, InterruptMask);
 
     FUNCTION_Init();
+
+    if (RADIO_IsAlwaysReceiving()) {
+        g_SquelchLost = true;   // open, without waiting for the interrupt
+        BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN, true);
+    }
 
     if (switchToForeground)
         FUNCTION_Select(FUNCTION_FOREGROUND);

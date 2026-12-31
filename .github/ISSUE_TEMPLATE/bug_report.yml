@@ -28,6 +28,7 @@ body:
     attributes:
       label: Firmware version
       options:
+        - DIG7
         - DIG6
         - DIG5
         - Built from source

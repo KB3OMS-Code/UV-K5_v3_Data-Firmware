@@ -12,9 +12,9 @@
 - A computer with Chrome, Edge, Opera or Firefox 151 or newer
 - A data cable: USB-C, a two-pin programming cable, or an AIOC
 - A charged battery in the radio
-- [`f4hwn.fusion.v8.0.0-DIG6.bin`](release/f4hwn.fusion.v8.0.0-DIG6.bin): open the link and click the download button
+- [`f4hwn.fusion.v8.0.0-DIG7.bin`](release/f4hwn.fusion.v8.0.0-DIG7.bin): open the link and click the download button
 
-DIG6 is flashed and working on a UV-K5 V3. The previous version, [`f4hwn.fusion.v8.0.0-DIG5.bin`](release/f4hwn.fusion.v8.0.0-DIG5.bin), is there if you need to go back.
+DIG7 is flashed and working on a UV-K5 V3. The previous version, [`f4hwn.fusion.v8.0.0-DIG6.bin`](release/f4hwn.fusion.v8.0.0-DIG6.bin), is there if you need to go back.
 
 ## 1. Back up the calibration
 
@@ -69,5 +69,5 @@ Restore the calibration only if it was lost, and only from a backup of that same
 Compare the file with [SHA256SUMS.txt](release/SHA256SUMS.txt). In PowerShell:
 
 ```
-Get-FileHash f4hwn.fusion.v8.0.0-DIG6.bin
+Get-FileHash f4hwn.fusion.v8.0.0-DIG7.bin
 ```
